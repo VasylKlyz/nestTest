@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EventSourceKind {
+  PSP
+  GSP
+}
+
+enum RawEventStatus {
+  RECEIVED
+  DUPLICATE
+  FAILED
+}
+
+model User {
+  id           String    @id @default(uuid())
+  brandId      String
+  email        String
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+
+  @@unique([brandId, email])
+  @@index([brandId])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  brandId   String
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([brandId])
+  @@index([userId])
+  @@map("sessions")
+}
+
+model RawEvent {
+  id              String          @id @default(uuid())
+  brandId         String
+  sourceKind      EventSourceKind
+  provider        String
+  externalEventId String?
+  idempotencyKey  String
+  payload         Json
+  headers         Json?
+  status          RawEventStatus  @default(RECEIVED)
+  createdAt       DateTime        @default(now())
+
+  idempotency IdempotencyKey?
+
+  @@unique([brandId, sourceKind, provider, idempotencyKey])
+  @@index([brandId])
+  @@index([sourceKind, provider])
+  @@map("raw_events")
+}
+
+model IdempotencyKey {
+  id         String          @id @default(uuid())
+  brandId    String
+  sourceKind EventSourceKind
+  provider   String
+  key        String
+  rawEventId String          @unique
+  createdAt  DateTime        @default(now())
+
+  rawEvent RawEvent @relation(fields: [rawEventId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, sourceKind, provider, key])
+  @@index([brandId])
+  @@map("idempotency_keys")
+}
